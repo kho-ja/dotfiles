@@ -24,6 +24,7 @@ bars:
         - FrameTaskbar
       center:
         - FrameAudioVisualizer
+        - ActiveWindow
       bottom:
         - Systray
         - FrameNetwork
@@ -31,6 +32,11 @@ bars:
         - FramePowerMenu
         - FrameWeather
         - FrameClock
+        - FrameLauncher
+        - Media
+        - Volume
+        - Microphone
+        - Github
   frame-top:
     layout: frame
     screens:
