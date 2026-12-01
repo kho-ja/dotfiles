@@ -1,4 +1,4 @@
-pragma ComponentBehavior: Bound
+﻿pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Effects
@@ -208,7 +208,6 @@ Item {
                         onClicked: power.run(btn.modelData.action)
                     }
                 }
-            }
             }
         }
     }
