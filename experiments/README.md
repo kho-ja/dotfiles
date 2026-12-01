@@ -39,6 +39,11 @@ experiment, and vice versa.
   to a bar's `top` / `center` / `bottom` slot list.
 - Dropped vs the 2.x bar: `home`, `disk`, `pomodoro`, `todos`, `cava`.
 
+## 2026-12-01 additions (widget restore)
+
+- `frame-left` now carries: `FrameKomorebi`, `FrameTaskbar`, `FrameAudioVisualizer`, `ActiveWindow`, `FrameWallpapers`, `Systray`, `FrameNetwork`, `FrameNotifications`, `FramePowerMenu`, `FrameWeather`, `FrameClock`, `FrameLauncher`, `Media`, `Volume`, `Microphone`, `Github`.
+- Mapping back from 2.x: `komorebi_workspaces→FrameKomorebi`, `taskbar→FrameTaskbar`, `cava→FrameAudioVisualizer`, `active_window→ActiveWindow`, `wallpapers→FrameWallpapers`; new slots: `FrameLauncher` (apps, Alt+Space), `Media` (was media), `Volume`, `Microphone`, `Github`.
+
 ## Installed build
 
 - Device: YASB **3.0.0 Dev (6de94797)**, MSI sha256
