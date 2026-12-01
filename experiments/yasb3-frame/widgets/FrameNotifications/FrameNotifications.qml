@@ -105,7 +105,6 @@ Item {
     }
 
     readonly property bool dark: theme.dark
-    readonly property string edge: bar.edge
     property real now: Date.now()
     readonly property var groups: {
         const groups = []
@@ -131,28 +130,11 @@ Item {
         return `${Math.floor(seconds / 86400)}d`
     }
 
-    function placePopup() {
-        const start = mapToGlobal(0, 0)
-        let px = edge === "left" ? start.x + width + settings.popupGap
-            : edge === "right" ? start.x - popup.width - settings.popupGap : start.x + (width - popup.width) / 2
-        let py = edge === "top" ? start.y + height + settings.popupGap
-            : edge === "bottom" ? start.y - popup.height - settings.popupGap : start.y + (height - popup.height) / 2
-        const screen = notifications.Screen
-        px = Math.max(screen.virtualX + 8, Math.min(px, screen.virtualX + screen.width - popup.width - 8))
-        py = Math.max(screen.virtualY + 8, Math.min(py, screen.virtualY + screen.desktopAvailableHeight - popup.height - 8))
-        popup.x = Math.round(px)
-        popup.y = Math.round(py)
-    }
-
-    function togglePopup() {
-        if (popup.visible)
-            popup.close()
-        else {
-            now = Date.now()
+    function openPopout() {
+        now = Date.now()
+        if (bar.popout.widget === notifications)
             center.refresh()
-            placePopup()
-            popup.open()
-        }
+        bar.popout.open(notifications)
     }
 
     readonly property bool shown: !settings.hideEmpty || center.notifications.length > 0
@@ -163,34 +145,16 @@ Item {
     activeFocusOnTab: true
     Accessible.role: Accessible.Button
     Accessible.name: `Notifications, ${center.notifications.length}`
-    Accessible.onPressAction: togglePopup()
-    Keys.onReturnPressed: togglePopup()
-    Keys.onSpacePressed: togglePopup()
-
-    Component.onDestruction: popup.hide()
+    Accessible.onPressAction: openPopout()
+    Keys.onReturnPressed: openPopout()
+    Keys.onSpacePressed: openPopout()
 
     NotificationCenter { id: center }
-
-    Connections {
-        target: notifications.Window.window
-        function onVisibleChanged() {
-            if (!notifications.Window.window?.visible)
-                popup.hide()
-        }
-        function onXChanged() { if (popup.visible) notifications.placePopup() }
-        function onYChanged() { if (popup.visible) notifications.placePopup() }
-    }
-
-    // Keep the popup anchored when its height changes
-    Connections {
-        target: popup
-        function onHeightChanged() { if (popup.visible) notifications.placePopup() }
-    }
 
     Timer {
         interval: 30000
         repeat: true
-        running: popup.visible
+        running: bar.popout.widget === notifications
         onTriggered: notifications.now = Date.now()
     }
 
@@ -228,7 +192,7 @@ Item {
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         onClicked: mouse => {
             if (mouse.button === Qt.LeftButton)
-                notifications.togglePopup()
+                notifications.openPopout()
             else
                 center.openNotificationCenter()
         }
@@ -278,36 +242,31 @@ Item {
         }
     }
 
-    BackdropPopup {
-        id: popup
-        property real reveal: 0
-        readonly property real listHeight: notifications.groups.length > 0
-            ? Math.min(column.implicitHeight, notifications.settings.popupHeight - header.implicitHeight - footer.implicitHeight - 28) : 120
-        title: "Notifications"
-        width: notifications.settings.popupWidth
-        height: popupContent.implicitHeight
-        anchor: notifications
-        font: notifications.settings.popupFont
-        theme: notifications.theme
-        backdropItem: surface
-        enter: NumberAnimation { target: popup; property: "reveal"; to: 1; duration: notifications.settings.popupOpenDuration; easing.type: Easing.OutCubic }
-        exit: NumberAnimation { target: popup; property: "reveal"; to: 0; duration: notifications.settings.popupCloseDuration; easing.type: Easing.InCubic }
-        onVisibleChanged: { if (!visible) reveal = 0 }
-
+    property Component popout: Component {
         Rectangle {
-            id: surface
-            anchors.fill: parent
+            id: popup
+
+            width: notifications.settings.popupWidth
+            height: implicitHeight
+            implicitWidth: notifications.settings.popupWidth
+            implicitHeight: popupContent.implicitHeight
             radius: notifications.settings.popupRadius
             color: notifications.settings.popupColor
             border.width: 1
             border.color: notifications.settings.popupBorderColor
-            opacity: popup.reveal
-            scale: 0.85 + popup.reveal * 0.15
-            transformOrigin: notifications.edge === "bottom" ? Item.Bottom : Item.Top
+
+            Component.onCompleted: {
+                notifications.now = Date.now()
+                center.refresh()
+            }
+
+            readonly property real listHeight: notifications.groups.length > 0
+                ? Math.min(column.implicitHeight, notifications.settings.popupHeight - header.implicitHeight - footer.implicitHeight - 28) : 120
 
             ColumnLayout {
                 id: popupContent
                 width: parent.width
+                height: implicitHeight
                 spacing: 0
 
                 RowLayout {
@@ -446,7 +405,7 @@ Item {
                                             Accessible.name: `${modelData.title}. ${modelData.body}`
                                             Accessible.onPressAction: {
                                                 center.activate(modelData.id)
-                                                popup.close()
+                                                notifications.bar.popout.close()
                                             }
 
                                             HoverHandler {
@@ -457,7 +416,7 @@ Item {
                                                 cursorShape: Qt.PointingHandCursor
                                                 onClicked: {
                                                     center.activate(card.modelData.id)
-                                                    popup.close()
+                                                    notifications.bar.popout.close()
                                                 }
                                             }
 
@@ -607,7 +566,7 @@ Item {
                     Accessible.name: "Open Notification Center"
                     Accessible.onPressAction: {
                         center.openNotificationCenter()
-                        popup.close()
+                        notifications.bar.popout.close()
                     }
 
                     Rectangle {
@@ -645,7 +604,7 @@ Item {
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             center.openNotificationCenter()
-                            popup.close()
+                            notifications.bar.popout.close()
                         }
                     }
                 }

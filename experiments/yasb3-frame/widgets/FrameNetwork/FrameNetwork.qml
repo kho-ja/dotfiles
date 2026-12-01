@@ -175,45 +175,6 @@ Item {
         return template.replace(/\{(\w+)\}/g, (match, key) => values[key] ?? match)
     }
 
-    function placePopup() {
-        const start = mapToGlobal(0, 0)
-        const gap = settings.popupGap
-        const margin = 8
-        let px
-        let py
-        switch (edge) {
-        case "left":
-            px = start.x + width + gap
-            py = start.y + (height - popup.height) / 2
-            break
-        case "right":
-            px = start.x - popup.width - gap
-            py = start.y + (height - popup.height) / 2
-            break
-        default:
-            px = settings.popupAlignment === "left" ? start.x
-                : settings.popupAlignment === "right" ? start.x + width - popup.width : start.x + (width - popup.width) / 2
-            py = edge === "bottom" ? start.y - popup.height - gap : start.y + height + gap
-            break
-        }
-        const screen = network.Screen
-        px = Math.max(screen.virtualX + margin, Math.min(px, screen.virtualX + screen.width - popup.width - margin))
-        py = Math.max(screen.virtualY + margin, Math.min(py, screen.virtualY + screen.desktopAvailableHeight - popup.height - margin))
-        popup.x = Math.round(px)
-        popup.y = Math.round(py)
-    }
-
-    function togglePopup() {
-        if (popup.visible) {
-            popup.close()
-            return
-        }
-        // Expand the connected Wi-Fi network when opening the popup.
-        popup.expanded = primary.kind === "wifi" ? primary.ssid : undefined
-        placePopup()
-        popup.open()
-    }
-
     implicitWidth: shown ? row.implicitWidth : 0
     implicitHeight: shown ? row.implicitHeight : 0
     visible: shown
@@ -225,11 +186,6 @@ Item {
         const signal = primary.signal >= 0 ? `, ${primary.signal}%` : ""
         return `${connectionName}, ${connectionStatus}${signal}`
     }
-    Accessible.onPressAction: togglePopup()
-    Keys.onReturnPressed: togglePopup()
-    Keys.onSpacePressed: togglePopup()
-
-    Component.onDestruction: popup.hide()
 
     NetworkConnections {
         id: connections
@@ -240,36 +196,7 @@ Item {
     WifiNetworks {
         id: wifi
 
-        watching: popup.visible
-    }
-
-    Connections {
-        target: network.Window.window
-
-        function onVisibleChanged() {
-            if (!network.Window.window?.visible)
-                popup.hide()
-        }
-
-        function onXChanged() {
-            if (popup.visible)
-                network.placePopup()
-        }
-
-        function onYChanged() {
-            if (popup.visible)
-                network.placePopup()
-        }
-    }
-
-    // Keep the popup anchored when its height changes.
-    Connections {
-        target: popup
-
-        function onHeightChanged() {
-            if (popup.visible)
-                network.placePopup()
-        }
+        watching: false
     }
 
     // An item of the text fields' right-click menu, its icon in menuIconSize
@@ -362,7 +289,6 @@ Item {
             cursorShape: Qt.PointingHandCursor
             onClicked: {
                 Qt.openUrlExternally(settingsLink.page)
-                popup.close()
             }
         }
     }
@@ -398,544 +324,504 @@ Item {
 
     MouseArea {
         anchors.fill: parent
-        cursorShape: Qt.PointingHandCursor
-        acceptedButtons: Qt.LeftButton | Qt.RightButton
-        onClicked: mouse => {
-            if (mouse.button === Qt.LeftButton)
-                network.togglePopup()
-            else
-                network.showAlternate = !network.showAlternate
-        }
+        acceptedButtons: Qt.RightButton
+        onClicked: network.showAlternate = !network.showAlternate
     }
 
-    BackdropPopup {
-        id: popup
+    property Component popout: Component {
+        ColumnLayout {
+            id: popupContent
 
-        property real reveal: 0
-        // SSID whose controls are open; empty for a hidden network.
-        property var expanded: undefined
+            // SSID whose controls are open; undefined when none are.
+            property var expanded: undefined
 
-        objectName: "popup"
-        title: "Network"
-        width: network.settings.popupWidth
-        height: popupContent.implicitHeight
-        anchor: network
-        font: network.settings.popupFont
-        theme: network.theme
-        backdropItem: surface
-        enter: NumberAnimation { target: popup; property: "reveal"; to: 1; duration: network.settings.popupOpenDuration; easing.type: Easing.OutCubic }
-        exit: NumberAnimation { target: popup; property: "reveal"; to: 0; duration: network.settings.popupCloseDuration; easing.type: Easing.InCubic }
-        onVisibleChanged: {
-            if (!visible)
-                reveal = 0
-        }
+            // Don't set implicitWidth here — Popout.qml controls the sheet width.
+            // Setting it caused a binding loop that spammed the log.
+            spacing: 0
 
-        Rectangle {
-            id: surface
+            Text {
+                Layout.fillWidth: true
+                Layout.leftMargin: 16
+                Layout.rightMargin: 10
+                Layout.topMargin: 12
+                Layout.bottomMargin: 10
+                text: "Network"
+                color: network.settings.popupTextColor
+                font: network.settings.popupTitleFont
+            }
 
-            anchors.fill: parent
-            radius: network.settings.popupRadius
-            color: network.settings.popupColor
-            border.width: 1
-            border.color: network.settings.popupBorderColor
-            opacity: popup.reveal
-            scale: 0.85 + popup.reveal * 0.15
-            transformOrigin: network.edge === "bottom" ? Item.Bottom : Item.Top
+            LoadingLine {
+                Layout.fillWidth: true
+                running: wifi.scanning || wifi.connecting
+                trackColor: network.settings.popupDividerColor
+            }
 
-            ColumnLayout {
-                id: popupContent
+            // The internet connection when it is not Wi-Fi, such as Ethernet, mobile or a VPN, above the Wi-Fi
+            // networks.
+            RowLayout {
+                id: connectionRow
 
-                width: parent.width
-                spacing: 0
+                objectName: "connection"
+                Layout.fillWidth: true
+                Layout.preferredHeight: 48
+                Layout.leftMargin: 18
+                Layout.rightMargin: 18
+                visible: network.primary.kind !== "wifi" && network.primary.kind !== "none"
+                spacing: 12
+                Accessible.role: Accessible.StaticText
+                Accessible.name: `${network.connectionName}, ${network.connectionStatus}`
 
-                Text {
-                    Layout.fillWidth: true
-                    Layout.leftMargin: 16
-                    Layout.rightMargin: 10
-                    Layout.topMargin: 12
-                    Layout.bottomMargin: 10
-                    text: "Network"
+                SignalIcon {
+                    size: 20
+                    icons: network.signalIcons
+                    strength: network.primary.signal
+                    glyph: network.connectionIcon
                     color: network.settings.popupTextColor
-                    font: network.settings.popupTitleFont
-                }
-
-                LoadingLine {
-                    Layout.fillWidth: true
-                    running: wifi.scanning || wifi.connecting
-                    trackColor: network.settings.popupDividerColor
-                }
-
-                // The internet connection when it is not Wi-Fi, such as Ethernet, mobile or a VPN, above the Wi-Fi
-                // networks.
-                RowLayout {
-                    id: connectionRow
-
-                    objectName: "connection"
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 48
-                    Layout.leftMargin: 18
-                    Layout.rightMargin: 18
-                    visible: network.primary.kind !== "wifi" && network.primary.kind !== "none"
-                    spacing: 12
-                    Accessible.role: Accessible.StaticText
-                    Accessible.name: `${network.connectionName}, ${network.connectionStatus}`
-
-                    SignalIcon {
-                        size: 20
-                        icons: network.signalIcons
-                        strength: network.primary.signal
-                        glyph: network.connectionIcon
-                        color: network.settings.popupTextColor
-                    }
-
-                    Text {
-                        Layout.fillWidth: true
-                        text: network.connectionName
-                        textFormat: Text.PlainText
-                        elide: Text.ElideRight
-                        color: network.settings.popupTextColor
-                        font: network.settings.popupFont
-                    }
-
-                    Column {
-                        Text {
-                            anchors.right: parent.right
-                            text: network.connectionStatus
-                            color: network.settings.popupSecondaryTextColor
-                            font: network.settings.popupSmallFont
-                        }
-
-                        Text {
-                            anchors.right: parent.right
-                            visible: text !== ""
-                            text: network.primary.ipAddress
-                            color: network.settings.popupTertiaryTextColor
-                            font: network.settings.popupSmallFont
-                        }
-                    }
-                }
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.topMargin: 8
-                    Layout.bottomMargin: 8
-                    Layout.leftMargin: 16
-                    Layout.rightMargin: 16
-                    implicitHeight: 1
-                    visible: connectionRow.visible && wifi.available
-                    color: network.settings.popupDividerColor
-                }
-
-                // Wi-Fi heading with the switch, shown when the PC has a Wi-Fi adapter.
-                RowLayout {
-                    objectName: "wifiHeader"
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 44
-                    Layout.leftMargin: 18
-                    Layout.rightMargin: 12
-                    visible: wifi.available
-                    spacing: 12
-
-                    Glyph {
-                        Layout.preferredWidth: 20
-                        Layout.preferredHeight: 20
-                        text: network.settings.popupIcons.wifi
-                        color: network.settings.popupTextColor
-                        opacity: wifi.enabled ? 1 : 0.5
-                        font.family: network.settings.popupIconFont.family
-                        font.weight: network.settings.popupIconFont.weight
-                        font.variableAxes: network.settings.popupIconFont.variableAxes
-                        font.pixelSize: network.settings.wifiIconSize
-                    }
-
-                    Column {
-                        Layout.fillWidth: true
-
-                        Text {
-                            text: "Wi-Fi"
-                            color: network.settings.popupTextColor
-                            font: network.settings.popupStrongFont
-                        }
-
-                        Text {
-                            visible: !wifi.enabled
-                            text: "Off"
-                            color: network.settings.popupSecondaryTextColor
-                            font: network.settings.popupSmallFont
-                        }
-                    }
-
-                    Item {
-                        Layout.preferredWidth: 28
-                        Layout.preferredHeight: 28
-                        visible: wifi.enabled
-                        opacity: wifi.scanning ? 0.4 : 1
-                        Accessible.role: Accessible.Button
-                        Accessible.name: "Look for networks again"
-                        Accessible.onPressAction: wifi.scan()
-                        ToolTip.visible: refreshArea.containsMouse
-                        ToolTip.delay: 500
-                        ToolTip.text: "Refresh"
-
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: 4
-                            color: refreshArea.containsMouse && !wifi.scanning ? network.settings.popupHoverColor : "transparent"
-                        }
-
-                        Glyph {
-                            anchors.fill: parent
-                            text: network.settings.popupIcons.refresh
-                            color: network.settings.popupTextColor
-                            font.family: network.settings.popupIconFont.family
-                            font.weight: network.settings.popupIconFont.weight
-                            font.variableAxes: network.settings.popupIconFont.variableAxes
-                            font.pixelSize: network.settings.popupIconSize
-                        }
-
-                        MouseArea {
-                            id: refreshArea
-
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            enabled: !wifi.scanning
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: wifi.scan()
-                        }
-                    }
-
-                    // Follows the radio; Windows confirms each change.
-                    Switch {
-                        objectName: "wifiSwitch"
-                        checkable: false
-                        checked: wifi.enabled
-                        Accessible.name: "Wi-Fi"
-                        onClicked: wifi.setEnabled(!wifi.enabled)
-                    }
                 }
 
                 Text {
                     Layout.fillWidth: true
-                    Layout.topMargin: 24
-                    Layout.bottomMargin: 24
-                    visible: wifi.available && wifi.enabled && list.count === 0 && wifi.error === ""
-                    text: wifi.scanning ? "Looking for networks..." : "No networks found"
-                    horizontalAlignment: Text.AlignHCenter
-                    color: network.settings.popupTertiaryTextColor
+                    text: network.connectionName
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    color: network.settings.popupTextColor
                     font: network.settings.popupFont
                 }
 
-                ListView {
-                    id: list
-
-                    objectName: "networks"
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: Math.min(contentHeight, network.settings.maxListHeight)
-                    Layout.margins: 6
-                    visible: wifi.available && wifi.enabled && count > 0
-                    clip: true
-                    model: wifi.networks
-                    spacing: 2
-                    boundsBehavior: Flickable.StopAtBounds
-                    ScrollBar.vertical: ScrollBar {}
-
-                    delegate: Item {
-                        id: wifiNetwork
-
-                        required property int index
-                        required property string ssid
-                        required property bool hidden
-                        required property int quality
-                        required property bool secured
-                        required property bool connected
-                        required property bool known
-                        required property bool autoConnect
-
-                        readonly property bool expanded: popup.expanded === ssid
-                        readonly property bool joining: wifi.connecting && wifi.connectingTo === ssid
-                        // Saved networks use their profile to connect.
-                        readonly property bool needsPassword: secured && !known && !connected
-                        readonly property string name: hidden ? "Hidden network" : ssid
-                        readonly property string ipAddress: connected && network.primary.kind === "wifi"
-                            && network.primary.ssid === ssid ? network.primary.ipAddress : ""
-                        readonly property bool ready: connected || ((!hidden || ssidField.text !== "")
-                            && (!needsPassword || passwordField.text !== ""))
-                        readonly property string statusText: {
-                            if (joining)
-                                return "Connecting..."
-                            if (connected)
-                                return secured ? "Connected, secured" : "Connected"
-                            return secured ? "Secured" : "Open"
-                        }
-
-                        function submit() {
-                            if (connected)
-                                wifi.disconnectNetwork()
-                            else if (!ready || wifi.connecting)
-                                return
-                            else if (hidden)
-                                wifi.connectHidden(ssidField.text, passwordField.text, autoBox.checked)
-                            else
-                                wifi.connectTo(ssid, needsPassword ? passwordField.text : "", autoBox.checked)
-                        }
-
-                        width: ListView.view.width
-                        height: rows.implicitHeight
-                        Accessible.role: Accessible.ListItem
-                        Accessible.name: `${name}, ${statusText}, ${quality}%`
-
-                        onExpandedChanged: {
-                            if (expanded && (ssidField.visible || passwordField.visible))
-                                Qt.callLater(() => (ssidField.visible ? ssidField : passwordField).forceActiveFocus())
-                        }
-                        // Scroll expanded controls into view after layout.
-                        onHeightChanged: {
-                            if (expanded)
-                                list.positionViewAtIndex(index, ListView.Contain)
-                        }
-                        onConnectedChanged: {
-                            if (connected) {
-                                ssidField.clear()
-                                passwordField.clear()
-                            }
-                        }
-
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: 8
-                            color: wifiNetwork.expanded ? network.settings.popupCardColor : headerArea.containsMouse ? network.settings.popupHoverColor : "transparent"
-                            border.width: wifiNetwork.expanded ? 1 : 0
-                            border.color: network.settings.popupCardBorderColor
-                        }
-
-                        ColumnLayout {
-                            id: rows
-
-                            width: parent.width
-                            spacing: 0
-
-                            Item {
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: 48
-
-                                RowLayout {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 12
-                                    anchors.rightMargin: 12
-                                    spacing: 12
-
-                                    SignalIcon {
-                                        size: 20
-                                        icons: wifiNetwork.secured ? network.settings.popupIcons.secured : network.settings.popupIcons.unsecured
-                                        iconFont: network.settings.popupIconFont
-                                        strength: wifiNetwork.quality
-                                        color: network.settings.popupTextColor
-                                    }
-
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: wifiNetwork.name
-                                        textFormat: Text.PlainText
-                                        elide: Text.ElideRight
-                                        color: wifiNetwork.hidden ? network.settings.popupSecondaryTextColor : network.settings.popupTextColor
-                                        font: network.settings.popupFont
-                                    }
-
-                                    Column {
-                                        Text {
-                                            anchors.right: parent.right
-                                            text: wifiNetwork.statusText
-                                            color: network.settings.popupSecondaryTextColor
-                                            font: network.settings.popupSmallFont
-                                        }
-
-                                        Text {
-                                            anchors.right: parent.right
-                                            text: wifiNetwork.ipAddress ? `${wifiNetwork.quality}%, ${wifiNetwork.ipAddress}`
-                                                : `${wifiNetwork.quality}%`
-                                            color: network.settings.popupTertiaryTextColor
-                                            font: network.settings.popupSmallFont
-                                        }
-                                    }
-                                }
-
-                                MouseArea {
-                                    id: headerArea
-
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
-                                    onClicked: mouse => {
-                                        if (mouse.button === Qt.RightButton)
-                                            networkMenu.show(wifiNetwork, wifiNetwork.ssid, wifiNetwork.known,
-                                                wifiNetwork.autoConnect, mouse.x, mouse.y)
-                                        else
-                                            popup.expanded = wifiNetwork.expanded ? undefined : wifiNetwork.ssid
-                                    }
-                                }
-                            }
-
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                Layout.leftMargin: 44
-                                Layout.rightMargin: 12
-                                // Allow this layout to fill the available width.
-                                Layout.maximumWidth: Number.POSITIVE_INFINITY
-                                Layout.bottomMargin: 10
-                                visible: wifiNetwork.expanded
-                                spacing: 8
-
-                                TextField {
-                                    id: ssidField
-
-                                    // Qt's own text menu is replaced by fieldMenu, which the right button opens
-                                    ContextMenu.menu: null
-
-                                    // A right-click opens the menu at the mouse cursor, on press or release as Windows sets it
-                                    TapHandler {
-                                        acceptedButtons: Qt.RightButton
-                                        onPressedChanged: {
-                                            if (pressed === (Application.styleHints.contextMenuTrigger === Qt.ContextMenuTrigger.Press))
-                                                fieldMenu.popup(ssidField)
-                                        }
-                                    }
-
-                                    Layout.fillWidth: true
-                                    visible: wifiNetwork.hidden && !wifiNetwork.connected
-                                    placeholderText: "Network name"
-                                    onAccepted: wifiNetwork.submit()
-                                }
-
-                                TextField {
-                                    id: passwordField
-
-                                    // Qt's own text menu is replaced by fieldMenu, which the right button opens
-                                    ContextMenu.menu: null
-
-                                    // A right-click opens the menu at the mouse cursor, on press or release as Windows sets it
-                                    TapHandler {
-                                        acceptedButtons: Qt.RightButton
-                                        onPressedChanged: {
-                                            if (pressed === (Application.styleHints.contextMenuTrigger === Qt.ContextMenuTrigger.Press))
-                                                fieldMenu.popup(passwordField)
-                                        }
-                                    }
-
-                                    Layout.fillWidth: true
-                                    visible: (wifiNetwork.needsPassword || wifiNetwork.hidden) && !wifiNetwork.connected
-                                    placeholderText: "Password"
-                                    echoMode: TextInput.Password
-                                    onAccepted: wifiNetwork.submit()
-                                }
-
-                                CheckBox {
-                                    id: autoBox
-
-                                    visible: !wifiNetwork.connected
-                                    text: "Connect automatically"
-                                    checked: wifiNetwork.known ? wifiNetwork.autoConnect : true
-                                }
-
-                                Button {
-                                    Layout.alignment: Qt.AlignRight
-                                    Layout.preferredWidth: 140
-                                    text: wifiNetwork.connected ? "Disconnect" : wifiNetwork.joining ? "Connecting..." : "Connect"
-                                    highlighted: !wifiNetwork.connected
-                                    enabled: wifiNetwork.connected || (wifiNetwork.ready && !wifi.connecting)
-                                    onClicked: wifiNetwork.submit()
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // A Wi-Fi error takes the place of the settings links, so nothing moves or is covered.
-                Rectangle {
-                    id: footer
-
-                    readonly property bool showsError: wifi.available && wifi.error !== ""
-                    readonly property string link: wifi.error === "accessDenied" ? "ms-settings:privacy-location" : ""
-
-                    Layout.fillWidth: true
-                    Layout.topMargin: 6
-                    Layout.leftMargin: 1
-                    Layout.rightMargin: 1
-                    Layout.bottomMargin: 1
-                    implicitHeight: 44
-                    bottomLeftRadius: network.settings.popupRadius - 1
-                    bottomRightRadius: network.settings.popupRadius - 1
-                    color: network.settings.popupSecondaryBackgroundColor
-
-                    Rectangle {
-                        width: parent.width
-                        height: 1
-                        color: network.settings.popupDividerColor
-                    }
-
-                    SettingsLink {
-                        anchors.left: parent.left
-                        anchors.leftMargin: 15
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: !footer.showsError
-                        text: "Network settings"
-                        page: "ms-settings:network-status"
-                    }
-
-                    // Windows opens the Wi-Fi page only on PCs with a Wi-Fi adapter.
-                    SettingsLink {
+                Column {
+                    Text {
                         anchors.right: parent.right
-                        anchors.rightMargin: 15
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: !footer.showsError
-                        text: wifi.available ? "Wi-Fi settings" : "Advanced network settings"
-                        page: wifi.available ? "ms-settings:network-wifi" : "ms-settings:network-advancedsettings"
+                        text: network.connectionStatus
+                        color: network.settings.popupSecondaryTextColor
+                        font: network.settings.popupSmallFont
                     }
 
                     Text {
-                        objectName: "error"
-                        anchors.left: parent.left
                         anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.leftMargin: 15
-                        anchors.rightMargin: 15
-                        visible: footer.showsError
-                        text: {
-                            const message = network.settings.errorTexts[wifi.error] ?? wifi.error
-                            return footer.link ? `${message}. Open settings` : message
+                        visible: text !== ""
+                        text: network.primary.ipAddress
+                        color: network.settings.popupTertiaryTextColor
+                        font: network.settings.popupSmallFont
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.topMargin: 8
+                Layout.bottomMargin: 8
+                Layout.leftMargin: 16
+                Layout.rightMargin: 16
+                implicitHeight: 1
+                visible: connectionRow.visible && wifi.available
+                color: network.settings.popupDividerColor
+            }
+
+            // Wi-Fi heading with the switch, shown when the PC has a Wi-Fi adapter.
+            RowLayout {
+                objectName: "wifiHeader"
+                Layout.fillWidth: true
+                Layout.preferredHeight: 44
+                Layout.leftMargin: 18
+                Layout.rightMargin: 12
+                visible: wifi.available
+                spacing: 12
+
+                Glyph {
+                    Layout.preferredWidth: 20
+                    Layout.preferredHeight: 20
+                    text: network.settings.popupIcons.wifi
+                    color: network.settings.popupTextColor
+                    opacity: wifi.enabled ? 1 : 0.5
+                    font.family: network.settings.popupIconFont.family
+                    font.weight: network.settings.popupIconFont.weight
+                    font.variableAxes: network.settings.popupIconFont.variableAxes
+                    font.pixelSize: network.settings.wifiIconSize
+                }
+
+                Column {
+                    Layout.fillWidth: true
+
+                    Text {
+                        text: "Wi-Fi"
+                        color: network.settings.popupTextColor
+                        font: network.settings.popupStrongFont
+                    }
+
+                    Text {
+                        visible: !wifi.enabled
+                        text: "Off"
+                        color: network.settings.popupSecondaryTextColor
+                        font: network.settings.popupSmallFont
+                    }
+                }
+
+                Item {
+                    Layout.preferredWidth: 28
+                    Layout.preferredHeight: 28
+                    visible: wifi.enabled
+                    opacity: wifi.scanning ? 0.4 : 1
+                    Accessible.role: Accessible.Button
+                    Accessible.name: "Look for networks again"
+                    Accessible.onPressAction: wifi.scan()
+                    ToolTip.visible: refreshArea.containsMouse
+                    ToolTip.delay: 500
+                    ToolTip.text: "Refresh"
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: 4
+                        color: refreshArea.containsMouse && !wifi.scanning ? network.settings.popupHoverColor : "transparent"
+                    }
+
+                    Glyph {
+                        anchors.fill: parent
+                        text: network.settings.popupIcons.refresh
+                        color: network.settings.popupTextColor
+                        font.family: network.settings.popupIconFont.family
+                        font.weight: network.settings.popupIconFont.weight
+                        font.variableAxes: network.settings.popupIconFont.variableAxes
+                        font.pixelSize: network.settings.popupIconSize
+                    }
+
+                    MouseArea {
+                        id: refreshArea
+
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        enabled: !wifi.scanning
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: wifi.scan()
+                    }
+                }
+
+                // Follows the radio; Windows confirms each change.
+                Switch {
+                    objectName: "wifiSwitch"
+                    checkable: false
+                    checked: wifi.enabled
+                    Accessible.name: "Wi-Fi"
+                    onClicked: wifi.setEnabled(!wifi.enabled)
+                }
+            }
+
+            Text {
+                Layout.fillWidth: true
+                Layout.topMargin: 24
+                Layout.bottomMargin: 24
+                visible: wifi.available && wifi.enabled && list.count === 0 && wifi.error === ""
+                text: wifi.scanning ? "Looking for networks..." : "No networks found"
+                horizontalAlignment: Text.AlignHCenter
+                color: network.settings.popupTertiaryTextColor
+                font: network.settings.popupFont
+            }
+
+            ListView {
+                id: list
+
+                objectName: "networks"
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(contentHeight, network.settings.maxListHeight)
+                Layout.margins: 6
+                visible: wifi.available && wifi.enabled && count > 0
+                clip: true
+                model: wifi.networks
+                spacing: 2
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar {}
+
+                delegate: Item {
+                    id: wifiNetwork
+
+                    required property int index
+                    required property string ssid
+                    required property bool hidden
+                    required property int quality
+                    required property bool secured
+                    required property bool connected
+                    required property bool known
+                    required property bool autoConnect
+
+                    readonly property bool expanded: list.parent.expanded === ssid
+                    readonly property bool joining: wifi.connecting && wifi.connectingTo === ssid
+                    // Saved networks use their profile to connect.
+                    readonly property bool needsPassword: secured && !known && !connected
+                    readonly property string name: hidden ? "Hidden network" : ssid
+                    readonly property string ipAddress: connected && network.primary.kind === "wifi"
+                        && network.primary.ssid === ssid ? network.primary.ipAddress : ""
+                    readonly property bool ready: connected || ((!hidden || ssidField.text !== "")
+                        && (!needsPassword || passwordField.text !== ""))
+                    readonly property string statusText: {
+                        if (joining)
+                            return "Connecting..."
+                        if (connected)
+                            return secured ? "Connected, secured" : "Connected"
+                        return secured ? "Secured" : "Open"
+                    }
+
+                    function submit() {
+                        if (connected)
+                            wifi.disconnectNetwork()
+                        else if (!ready || wifi.connecting)
+                            return
+                        else if (hidden)
+                            wifi.connectHidden(ssidField.text, passwordField.text, autoBox.checked)
+                        else
+                            wifi.connectTo(ssid, needsPassword ? passwordField.text : "", autoBox.checked)
+                    }
+
+                    width: ListView.view.width
+                    height: rows.implicitHeight
+                    Accessible.role: Accessible.ListItem
+                    Accessible.name: `${name}, ${statusText}, ${quality}%`
+
+                    onExpandedChanged: {
+                        if (expanded && (ssidField.visible || passwordField.visible))
+                            Qt.callLater(() => (ssidField.visible ? ssidField : passwordField).forceActiveFocus())
+                    }
+                    // Scroll expanded controls into view after layout.
+                    onHeightChanged: {
+                        if (expanded)
+                            list.positionViewAtIndex(index, ListView.Contain)
+                    }
+                    onConnectedChanged: {
+                        if (connected) {
+                            ssidField.clear()
+                            passwordField.clear()
                         }
-                        textFormat: Text.PlainText
-                        wrapMode: Text.WordWrap
-                        maximumLineCount: 2
-                        elide: Text.ElideRight
-                        horizontalAlignment: Text.AlignHCenter
-                        color: network.settings.errorColor
-                        font.family: network.settings.popupSmallFont.family
-                        font.pixelSize: network.settings.popupSmallFont.pixelSize
-                        font.underline: footer.link !== "" && errorArea.containsMouse
-                        Accessible.role: footer.link ? Accessible.Link : Accessible.StaticText
-                        Accessible.name: text
-                        Accessible.onPressAction: errorArea.clicked(null)
+                    }
 
-                        MouseArea {
-                            id: errorArea
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: 8
+                        color: wifiNetwork.expanded ? network.settings.popupCardColor : headerArea.containsMouse ? network.settings.popupHoverColor : "transparent"
+                        border.width: wifiNetwork.expanded ? 1 : 0
+                        border.color: network.settings.popupCardBorderColor
+                    }
 
-                            anchors.fill: parent
-                            enabled: footer.link !== ""
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                Qt.openUrlExternally(footer.link)
-                                popup.close()
+                    ColumnLayout {
+                        id: rows
+
+                        width: parent.width
+                        spacing: 0
+
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 48
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 12
+                                anchors.rightMargin: 12
+                                spacing: 12
+
+                                SignalIcon {
+                                    size: 20
+                                    icons: wifiNetwork.secured ? network.settings.popupIcons.secured : network.settings.popupIcons.unsecured
+                                    iconFont: network.settings.popupIconFont
+                                    strength: wifiNetwork.quality
+                                    color: network.settings.popupTextColor
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: wifiNetwork.name
+                                    textFormat: Text.PlainText
+                                    elide: Text.ElideRight
+                                    color: wifiNetwork.hidden ? network.settings.popupSecondaryTextColor : network.settings.popupTextColor
+                                    font: network.settings.popupFont
+                                }
+
+                                Column {
+                                    Text {
+                                        anchors.right: parent.right
+                                        text: wifiNetwork.statusText
+                                        color: network.settings.popupSecondaryTextColor
+                                        font: network.settings.popupSmallFont
+                                    }
+
+                                    Text {
+                                        anchors.right: parent.right
+                                        text: wifiNetwork.ipAddress ? `${wifiNetwork.quality}%, ${wifiNetwork.ipAddress}`
+                                            : `${wifiNetwork.quality}%`
+                                        color: network.settings.popupTertiaryTextColor
+                                        font: network.settings.popupSmallFont
+                                    }
+                                }
+                            }
+
+                            MouseArea {
+                                id: headerArea
+
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                onClicked: mouse => {
+                                    if (mouse.button === Qt.RightButton)
+                                        networkMenu.show(wifiNetwork, wifiNetwork.ssid, wifiNetwork.known,
+                                            wifiNetwork.autoConnect, mouse.x, mouse.y)
+                                    else
+                                        list.parent.expanded = wifiNetwork.expanded ? undefined : wifiNetwork.ssid
+                                }
+                            }
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 44
+                            Layout.rightMargin: 12
+                            // Allow this layout to fill the available width.
+                            Layout.maximumWidth: Number.POSITIVE_INFINITY
+                            Layout.bottomMargin: 10
+                            visible: wifiNetwork.expanded
+                            spacing: 8
+
+                            TextField {
+                                id: ssidField
+
+                                // Qt's own text menu is replaced by fieldMenu, which the right button opens
+                                ContextMenu.menu: null
+
+                                // A right-click opens the menu at the mouse cursor, on press or release as Windows sets it
+                                TapHandler {
+                                    acceptedButtons: Qt.RightButton
+                                    onPressedChanged: {
+                                        if (pressed === (Application.styleHints.contextMenuTrigger === Qt.ContextMenuTrigger.Press))
+                                            fieldMenu.popup(ssidField)
+                                    }
+                                }
+
+                                Layout.fillWidth: true
+                                visible: wifiNetwork.hidden && !wifiNetwork.connected
+                                placeholderText: "Network name"
+                                onAccepted: wifiNetwork.submit()
+                            }
+
+                            TextField {
+                                id: passwordField
+
+                                // Qt's own text menu is replaced by fieldMenu, which the right button opens
+                                ContextMenu.menu: null
+
+                                // A right-click opens the menu at the mouse cursor, on press or release as Windows sets it
+                                TapHandler {
+                                    acceptedButtons: Qt.RightButton
+                                    onPressedChanged: {
+                                        if (pressed === (Application.styleHints.contextMenuTrigger === Qt.ContextMenuTrigger.Press))
+                                            fieldMenu.popup(passwordField)
+                                    }
+                                }
+
+                                Layout.fillWidth: true
+                                visible: (wifiNetwork.needsPassword || wifiNetwork.hidden) && !wifiNetwork.connected
+                                placeholderText: "Password"
+                                echoMode: TextInput.Password
+                                onAccepted: wifiNetwork.submit()
+                            }
+
+                            CheckBox {
+                                id: autoBox
+
+                                visible: !wifiNetwork.connected
+                                text: "Connect automatically"
+                                checked: wifiNetwork.known ? wifiNetwork.autoConnect : true
+                            }
+
+                            Button {
+                                Layout.alignment: Qt.AlignRight
+                                Layout.preferredWidth: 140
+                                text: wifiNetwork.connected ? "Disconnect" : wifiNetwork.joining ? "Connecting..." : "Connect"
+                                highlighted: !wifiNetwork.connected
+                                enabled: wifiNetwork.connected || (wifiNetwork.ready && !wifi.connecting)
+                                onClicked: wifiNetwork.submit()
                             }
                         }
                     }
                 }
             }
 
-            // Right-click menu; only saved networks have editable settings.
-            // The text fields' right-click menu: Qt's editing items and icons in the menu's look, acting on the field that
-            // opened it
+            // A Wi-Fi error takes the place of the settings links, so nothing moves or is covered.
+            Rectangle {
+                id: footer
+
+                readonly property bool showsError: wifi.available && wifi.error !== ""
+                readonly property string link: wifi.error === "accessDenied" ? "ms-settings:privacy-location" : ""
+
+                Layout.fillWidth: true
+                Layout.topMargin: 6
+                Layout.leftMargin: 1
+                Layout.rightMargin: 1
+                Layout.bottomMargin: 1
+                implicitHeight: 44
+                bottomLeftRadius: network.settings.popupRadius - 1
+                bottomRightRadius: network.settings.popupRadius - 1
+                color: network.settings.popupSecondaryBackgroundColor
+
+                Rectangle {
+                    width: parent.width
+                    height: 1
+                    color: network.settings.popupDividerColor
+                }
+
+                SettingsLink {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 15
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: !footer.showsError
+                    text: "Network settings"
+                    page: "ms-settings:network-status"
+                }
+
+                // Windows opens the Wi-Fi page only on PCs with a Wi-Fi adapter.
+                SettingsLink {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 15
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: !footer.showsError
+                    text: wifi.available ? "Wi-Fi settings" : "Advanced network settings"
+                    page: wifi.available ? "ms-settings:network-wifi" : "ms-settings:network-advancedsettings"
+                }
+
+                Text {
+                    objectName: "error"
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.leftMargin: 15
+                    anchors.rightMargin: 15
+                    visible: footer.showsError
+                    text: {
+                        const message = network.settings.errorTexts[wifi.error] ?? wifi.error
+                        return footer.link ? `${message}. Open settings` : message
+                    }
+                    textFormat: Text.PlainText
+                    wrapMode: Text.WordWrap
+                    maximumLineCount: 2
+                    elide: Text.ElideRight
+                    horizontalAlignment: Text.AlignHCenter
+                    color: network.settings.errorColor
+                    font.family: network.settings.popupSmallFont.family
+                    font.pixelSize: network.settings.popupSmallFont.pixelSize
+                    font.underline: footer.link !== "" && errorArea.containsMouse
+                    Accessible.role: footer.link ? Accessible.Link : Accessible.StaticText
+                    Accessible.name: text
+                    Accessible.onPressAction: errorArea.clicked(null)
+
+                    MouseArea {
+                        id: errorArea
+
+                        anchors.fill: parent
+                        enabled: footer.link !== ""
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: Qt.openUrlExternally(footer.link)
+                    }
+                }
+            }
+
+            // Right-click menu for text fields: Qt's editing items and icons in the menu's look, acting on the field
+            // that opened it.
             Menu {
                 id: fieldMenu
 

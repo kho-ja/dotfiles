@@ -13,8 +13,8 @@ Item {
     required property BarBase bar
     readonly property Theme theme: bar.theme
 
-    // 24-hour time, or hours, minutes and AM/PM; follows Windows' short time format unless set here
-    property bool use24Hour: false
+    // 24-hour time with seconds; follows Windows' short time format unless set here
+    property bool use24Hour: true
     property color textColor: theme.colors.text
     property color secondaryColor: theme.colors.textSecondary
     property color tertiaryColor: theme.colors.textTertiary
@@ -35,7 +35,7 @@ Item {
 
     function refresh() {
         now = new Date()
-        tick.interval = 60000 - now.getSeconds() * 1000 - now.getMilliseconds()
+        tick.interval = 1000 - now.getMilliseconds()
         tick.restart()
     }
 
@@ -170,16 +170,16 @@ Item {
         anchors.centerIn: parent
 
         Repeater {
-            model: clock.use24Hour ? ["HH", "mm"] : ["hh AP", "mm", "AP"]
+            model: clock.use24Hour ? ["HH", "mm", "ss"] : ["hh AP", "mm", "AP"]
 
             delegate: Text {
                 required property string modelData
 
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: modelData === "hh AP" ? Qt.formatTime(clock.now, modelData).replace(/\s*(AM|PM)$/, "") : Qt.formatTime(clock.now, modelData)
-                color: modelData === "AP" ? clock.secondaryColor : clock.textColor
+                color: modelData === "AP" ? clock.secondaryColor : modelData === "ss" ? clock.secondaryColor : clock.textColor
                 font.family: clock.timeFont.family
-                font.pixelSize: modelData === "AP" ? 12 : clock.timeFont.pixelSize
+                font.pixelSize: modelData === "AP" ? 12 : modelData === "ss" ? 11 : clock.timeFont.pixelSize
                 font.weight: clock.timeFont.weight
             }
         }

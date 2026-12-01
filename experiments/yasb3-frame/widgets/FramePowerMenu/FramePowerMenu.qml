@@ -148,10 +148,63 @@ Item {
         font.pixelSize: powerMenu.settings.iconSize
     }
 
-    MouseArea {
-        anchors.fill: parent
-        cursorShape: Qt.PointingHandCursor
-        onClicked: powerMenu.open()
+    // Hover-sheet popout: a compact vertical list of power buttons.
+    // Clicking a button runs the action directly — deliberate hover + click is
+    // confirmation enough, no fullscreen overlay needed.
+    property Component popout: Component {
+        Column {
+            spacing: 2
+            implicitWidth: 180
+
+            Repeater {
+                model: powerMenu.settings.buttons
+
+                delegate: Rectangle {
+                    id: btn
+
+                    required property var modelData
+
+                    width: parent.width
+                    height: 40
+                    radius: 6
+                    color: btnArea.containsMouse ? Qt.alpha(powerMenu.theme.colors.text, 0.08) : "transparent"
+
+                    Row {
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.left: parent.left
+                        anchors.leftMargin: 12
+                        spacing: 12
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: powerMenu.buttonIcon(btn.modelData.action)
+                            color: powerMenu.settings.textColor
+                            font.family: powerMenu.settings.popupIconFont.family
+                            font.weight: powerMenu.settings.popupIconFont.weight
+                            font.variableAxes: powerMenu.settings.popupIconFont.variableAxes
+                            font.pixelSize: 16
+                        }
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: btn.modelData.label ?? btn.modelData.action
+                            color: powerMenu.settings.textColor
+                            font.family: powerMenu.settings.buttonFont.family
+                            font.pixelSize: powerMenu.settings.buttonFont.pixelSize
+                        }
+                    }
+
+                    MouseArea {
+                        id: btnArea
+
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: power.run(btn.modelData.action)
+                    }
+                }
+            }
+        }
     }
 
     Component {
