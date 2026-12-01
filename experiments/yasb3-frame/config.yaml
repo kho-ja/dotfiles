@@ -1,0 +1,68 @@
+# YASB's configuration. Every option is explained at https://docs.yasb.dev/latest
+# The previous single top bar is saved in backup-before-frame-2026-11-23.
+
+# watch/debug were removed from YASB 3 on 2026-11-30; with extra="forbid" they
+# are hard startup errors. Removed here (2026-12-01) to run on dev build 6de94797.
+update_check: true
+theme: matugen
+bars:
+  # A frame around the screen from four bars sharing layouts/frame.qml: the left bar holds the widgets, the other
+  # three are borders whose thickness matches frameWidth in frame.qml. Widgets with a popout show it in a panel
+  # that grows out of the bar on hover (layouts/Popout.qml).
+  frame-left:
+    layout: frame
+    screens:
+      - primary
+    edge: left
+    thickness: 48
+    always_on_top: true
+    hide_on_fullscreen: true
+    reserve_space: true
+    widgets:
+      top:
+        - FrameKomorebi
+        - FrameTaskbar
+      center:
+        - FrameAudioVisualizer
+      bottom:
+        - Systray
+        - FrameNetwork
+        - FrameNotifications
+        - FramePowerMenu
+        - FrameWeather
+        - FrameClock
+  frame-top:
+    layout: frame
+    screens:
+      - primary
+    edge: top
+    thickness: 10
+    always_on_top: true
+    hide_on_fullscreen: true
+    reserve_space: true
+    widgets:
+      # Takes no room; Alt+W grows the wallpaper grid down out of this bar
+      center:
+        - FrameWallpapers
+  frame-right:
+    layout: frame
+    screens:
+      - primary
+    edge: right
+    thickness: 10
+    always_on_top: true
+    hide_on_fullscreen: true
+    reserve_space: true
+  frame-bottom:
+    layout: frame
+    screens:
+      - primary
+    edge: bottom
+    thickness: 10
+    always_on_top: true
+    hide_on_fullscreen: true
+    reserve_space: true
+    widgets:
+      # Takes no room; Alt+Space grows Quick Launch's search up out of this bar
+      center:
+        - FrameLauncher
