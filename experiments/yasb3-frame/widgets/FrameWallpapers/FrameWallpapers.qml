@@ -17,9 +17,9 @@ Item {
     required property BarBase bar
     readonly property Theme theme: bar.theme
 
-    property string hotkey: "ctrl+shift+w"
+    property string hotkey: "alt+w"
     // Folders to show; none means your Pictures folder
-    property list<string> folders: ["C:/Users/saidkhuja/Pictures/Wallpapers"]
+    property list<string> folders: ["C:/Users/Zinvoke/Wallpapers"]
     // Transition before a wallpaper is set: circle, slide_top, diamond, split or "" for none
     property string animation: "circle"
     property list<string> runAfter: ['matugen image "{image}"']
