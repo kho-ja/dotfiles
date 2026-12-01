@@ -11,6 +11,10 @@ Start-Sleep -Milliseconds 800
 $p = Start-Process msiexec.exe -ArgumentList "/i", $rollbackMsi, "/qn", "/norestart" -Verb RunAs -Wait -PassThru
 "msi exit code: $($p.ExitCode)"
 
+# Undo the experiment's side effects.
+Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name YASB -Value 'C:\Program Files\YASB\yasb.exe'
+Enable-ScheduledTask -TaskName RestartYasb | Out-Null
+
 # Restore the config chezmoi owns.
 chezmoi apply --force
 Start-Process "C:\Program Files\YASB\yasb.exe" -WindowStyle Hidden
