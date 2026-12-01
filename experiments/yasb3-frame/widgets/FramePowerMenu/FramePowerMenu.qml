@@ -152,14 +152,8 @@ Item {
     // Clicking a button runs the action directly — deliberate hover + click is
     // confirmation enough, no fullscreen overlay needed.
     property Component popout: Component {
-        Item {
-            implicitWidth: 180
-            implicitHeight: powerMenuCol.implicitHeight
-
-            Column {
-                id: powerMenuCol
-                width: parent.width
-                spacing: 2
+        Column {
+            spacing: 2
 
             Repeater {
                 model: powerMenu.settings.buttons
