@@ -34,6 +34,9 @@ Window {
     property Item hoveredWidget: null
     // The widget whose contents the panel shows
     property Item widget: null
+    // A widget may need the panel to remain visible while it owns a native menu.
+    // The custom tray uses this while a tray icon's menu is open.
+    readonly property bool keepOpen: widget && widget.keepPopoutOpen === true
     property real reveal: 0
     property bool frontIsA: true
     // The new contents fading in, the previous ones fading out, and all of them while opening or closing
@@ -76,6 +79,13 @@ Window {
     property real depth: targetDepth
     property real length: targetLength
     property real start: targetStart
+    // If the contents resize while the panel shows, the window keeps room for the new depth
+    onTargetDepthChanged: {
+        if (visible) {
+            reserved = Math.max(reserved, reserveFor(targetDepth))
+            place()
+        }
+    }
     // The overshooting curve takes the reveal past 1 while opening and below 0 while closing
     readonly property real shownDepth: Math.max(0, depth * reveal)
 
@@ -105,13 +115,16 @@ Window {
     function refresh() {
         if (hoveredWidget)
             open(hoveredWidget)
-        else if (panelHover.hovered)
+        else if (panelHover.hovered || keepOpen)
             closeTimer.stop()
         else if (visible)
             closeTimer.restart()
     }
 
+    onKeepOpenChanged: refresh()
+
     function open(target: Item) {
+        console.warn(`[pop-diag] open target ${target} targetDepth ${targetDepth} targetLength ${targetLength} start ${targetStart}`)
         closeTimer.stop()
         exit.stop()
         hideContents.stop()
@@ -167,7 +180,8 @@ Window {
 
     // Room for the overshoot of the spatial curve and for the spring's stretch
     function reserveFor(target: real): real {
-        return Math.ceil(target * 1.15)
+        // The spatial curve overshoots to 1.21x, so the reserve must cover more than that
+        return Math.ceil(target * 1.3)
     }
 
     // Across the bar the window keeps `reserved`, along it the bar's whole length, so the panel never moves or
@@ -295,7 +309,7 @@ Window {
         return path.join(" ")
     }
 
-    onHoveredWidgetChanged: refresh()
+    onHoveredWidgetChanged: console.warn(`[pop-diag] hovered ${hoveredWidget}`), refresh()
     onReservedChanged: {
         if (visible)
             place()
@@ -320,7 +334,7 @@ Window {
 
         interval: popout.closeDelay
         onTriggered: {
-            if (!popout.hoveredWidget && !panelHover.hovered)
+            if (!popout.hoveredWidget && !panelHover.hovered && !popout.keepOpen)
                 popout.close()
         }
     }

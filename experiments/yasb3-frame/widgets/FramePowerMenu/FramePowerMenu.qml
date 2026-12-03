@@ -152,8 +152,19 @@ Item {
     // Clicking a button runs the action directly — deliberate hover + click is
     // confirmation enough, no fullscreen overlay needed.
     property Component popout: Component {
-        Column {
-            spacing: 2
+        // Popout.qml sizes the panel from the root's implicitWidth/implicitHeight, so the root must be an Item
+        // that reports them; a Column's implicit size comes from its children and stays 0 here.
+        Item {
+            implicitWidth: 180
+            implicitHeight: buttons.implicitHeight
+
+            Column {
+                id: buttons
+
+                anchors.left: parent.left
+                anchors.top: parent.top
+                width: parent.width
+                spacing: 2
 
             Repeater {
                 model: powerMenu.settings.buttons
@@ -202,6 +213,7 @@ Item {
                         onClicked: power.run(btn.modelData.action)
                     }
                 }
+            }
             }
         }
     }

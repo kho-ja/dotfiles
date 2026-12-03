@@ -25,18 +25,16 @@ bars:
         - FrameTaskbar
       center:
         - FrameAudioVisualizer
-        - FrameCpu
-        - FrameMemory
-        - FrameTraffic
+        - FrameMedia
+        - FramePomodoro
       bottom:
-        - Systray
-        - FrameVolume
-        - FrameMicrophone
-        - FrameNetwork
+        # Custom widget: unpinned tray icons open in the frame's shared popout.
+        - amnweb.controlcenter
+        - FrameSystray
+        - FrameGitHub
+        - FrameTodo
         - FrameNotifications
         - FrameWeather
-        # Weather location picker — click to search for your city, then remove this widget
-        - Weather
         - FrameClock
   frame-top:
     layout: frame
@@ -60,6 +58,10 @@ bars:
     always_on_top: true
     hide_on_fullscreen: true
     reserve_space: true
+    widgets:
+      # CPU, memory, GPU and network in one widget; Alt+H grows its popout out of the right bar
+      center:
+        - amnweb.hwmonitor
   frame-bottom:
     layout: frame
     screens:

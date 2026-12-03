@@ -39,6 +39,31 @@ Item {
     readonly property real percent: virtualMemory.percent
     readonly property color levelColor: percent >= highThreshold ? highColor : ringColor
 
+    // Takes no room on the bar; the hotkey grows the shared popout out of the right bar
+    property string hotkey: "alt+m"
+    // var, not BarBase: the layout's popout panel lives on the Bar subclass
+    property var layoutBar: bar
+
+    // Thin centre strip: hovering it opens the shared popout, which auto-closes when
+    // the cursor leaves both strip and panel (Popout.qml's close timer)
+    implicitWidth: 4
+    implicitHeight: 56
+
+    function toggle() {
+        const panel = layoutBar?.popout
+        if (!panel)
+            return
+        if (panel.widget === memory && panel.visible)
+            panel.close()
+        else
+            panel.open(memory)
+    }
+
+    Hotkey {
+        keys: memory.hotkey
+        onActivated: memory.toggle()
+    }
+
     function gigabytes(bytes: real): string {
         return (bytes / 1024 ** 3).toFixed(1)
     }
@@ -103,8 +128,6 @@ Item {
         }
     }
 
-    implicitWidth: ringSize
-    implicitHeight: ringSize + 4
 
     MemoryMonitor {
         id: monitor
@@ -113,7 +136,8 @@ Item {
         onDataChanged: memory.history = [...memory.history, monitor.data.virtual.percent].slice(-60)
     }
 
-    Shape {
+    // Bar visuals are hidden: the widget is only a hover strip for the shared popout
+    Shape { visible: false
         anchors.centerIn: parent
         width: memory.ringSize
         height: memory.ringSize
@@ -151,7 +175,7 @@ Item {
         }
     }
 
-    Text {
+    Text { visible: false
         anchors.centerIn: parent
         text: Math.round(memory.percent)
         color: memory.textColor

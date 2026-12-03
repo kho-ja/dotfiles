@@ -37,6 +37,31 @@ Item {
     readonly property real percent: monitor.data.percent.total
     readonly property color levelColor: percent >= highThreshold ? highColor : ringColor
 
+    // Takes no room on the bar; the hotkey grows the shared popout out of the right bar
+    property string hotkey: "alt+c"
+    // var, not BarBase: the layout's popout panel lives on the Bar subclass
+    property var layoutBar: bar
+
+    // Thin centre strip: hovering it opens the shared popout, which auto-closes when
+    // the cursor leaves both strip and panel (Popout.qml's close timer)
+    implicitWidth: 4
+    implicitHeight: 56
+
+    function toggle() {
+        const panel = layoutBar?.popout
+        if (!panel)
+            return
+        if (panel.widget === cpu && panel.visible)
+            panel.close()
+        else
+            panel.open(cpu)
+    }
+
+    Hotkey {
+        keys: cpu.hotkey
+        onActivated: cpu.toggle()
+    }
+
     property Component popout: Component {
         ColumnLayout {
             spacing: 6
@@ -93,8 +118,6 @@ Item {
 
     readonly property var monitorData: monitor.data
 
-    implicitWidth: ringSize
-    implicitHeight: ringSize + 4
 
     CpuMonitor {
         id: monitor
@@ -103,7 +126,8 @@ Item {
         onDataChanged: cpu.history = [...cpu.history, monitor.data.percent.total].slice(-60)
     }
 
-    Shape {
+    // Bar visuals are hidden: the widget is only a hover strip for the shared popout
+    Shape { visible: false
         anchors.centerIn: parent
         width: cpu.ringSize
         height: cpu.ringSize
@@ -141,7 +165,7 @@ Item {
         }
     }
 
-    Text {
+    Text { visible: false
         anchors.centerIn: parent
         text: Math.round(cpu.percent)
         color: cpu.textColor

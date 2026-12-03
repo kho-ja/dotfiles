@@ -195,7 +195,8 @@ Item {
 
     WifiNetworks {
         id: wifi
-
+        // Nearby networks are only populated while watched. The popout turns this on for
+        // its lifetime, avoiding continuous scans while the panel is closed.
         watching: false
     }
 
@@ -329,15 +330,27 @@ Item {
     }
 
     property Component popout: Component {
-        ColumnLayout {
-            id: popupContent
+        Item {
+            // Item.implicitWidth is settable; ColumnLayout.implicitWidth is computed (read-only).
+            // Popout.qml reads implicitWidth on the root to size the panel.
+            implicitWidth: 344
+            implicitHeight: popupContent.implicitHeight
+            // Unlike a layout root, an Item does not adopt its implicit size automatically.
+            // Give the anchored content a real rectangle to lay itself out in.
+            width: implicitWidth
+            height: implicitHeight
 
-            // SSID whose controls are open; undefined when none are.
-            property var expanded: undefined
+            Component.onCompleted: wifi.watching = true
+            Component.onDestruction: wifi.watching = false
 
-            // Don't set implicitWidth here — Popout.qml controls the sheet width.
-            // Setting it caused a binding loop that spammed the log.
-            spacing: 0
+            ColumnLayout {
+                id: popupContent
+                anchors.fill: parent
+
+                // SSID whose controls are open; undefined when none are.
+                property var expanded: undefined
+
+                spacing: 0
 
             Text {
                 Layout.fillWidth: true
@@ -947,6 +960,7 @@ Item {
                     enabled: networkMenu.known
                     onTriggered: wifi.forget(networkMenu.ssid)
                 }
+            }
             }
         }
     }

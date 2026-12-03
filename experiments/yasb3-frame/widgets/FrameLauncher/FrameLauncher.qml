@@ -77,8 +77,29 @@ Item {
     descriptionFont.family: theme.popup.font.family
     descriptionFont.pixelSize: 11
 
-    implicitWidth: 0
-    implicitHeight: 0
+    // A thin invisible strip in the centre of the bottom bar; hovering it opens the panel
+    implicitWidth: 160
+    implicitHeight: 4
+
+    HoverHandler {
+        onHoveredChanged: {
+            if (hovered) {
+                closeGuard.stop()
+                launcher.open()
+            } else {
+                // Closed unless the cursor reaches the panel in time
+                closeGuard.restart()
+            }
+        }
+    }
+
+    // Closes the panel when the cursor has left both the strip and the panel
+    Timer {
+        id: closeGuard
+
+        interval: 500
+        onTriggered: launcher.close()
+    }
 
     function toggle() {
         if (panel.visible && !exit.running)
@@ -335,6 +356,15 @@ Item {
         // The panel's body; the contents sit at its top, so they rise out of the bar with it
         Item {
             id: body
+
+            HoverHandler {
+                onHoveredChanged: {
+                    if (hovered)
+                        closeGuard.stop();
+                    else
+                        closeGuard.restart();
+                }
+            }
 
             x: panel.start
             y: panel.height - height

@@ -19,10 +19,11 @@ Item {
 
     property string hotkey: "alt+w"
     // Folders to show; none means your Pictures folder
-    property list<string> folders: ["C:/Users/Zinvoke/Wallpapers"]
+    property list<string> folders: ["C:/Users/saidkhuja/Pictures/Wallpapers"]
     // Transition before a wallpaper is set: circle, slide_top, diamond, split or "" for none
     property string animation: "circle"
-    property list<string> runAfter: ['matugen image "{image}"']
+    // Commands run after a wallpaper is set, {image} replaced by its path; matugen is not installed here
+    property list<string> runAfter: []
     property int columns: 3
     property int cardWidth: 200
     property int cardHeight: 112
@@ -54,8 +55,32 @@ Item {
     readonly property string screenName: bar.screenName
     property int current: -1
 
-    implicitWidth: 0
-    implicitHeight: 0
+    implicitWidth: hoverWidth
+    // A thin invisible strip in the centre of the top bar; hovering it opens the panel
+    implicitHeight: 4
+
+    // Width of the hover strip that opens the panel
+    property int hoverWidth: 160
+
+    HoverHandler {
+        onHoveredChanged: {
+            if (hovered) {
+                closeGuard.stop()
+                wallpapers.open()
+            } else {
+                // Closed unless the cursor reaches the panel in time
+                closeGuard.restart()
+            }
+        }
+    }
+
+    // Closes the panel when the cursor has left both the strip and the panel
+    Timer {
+        id: closeGuard
+
+        interval: 500
+        onTriggered: wallpapers.close()
+    }
 
     function toggle() {
         if (panel.visible && !exit.running)
@@ -83,14 +108,18 @@ Item {
         exit.restart();
     }
 
-    // Card 0 is the random pick, the wallpapers follow it
-    function pick(index: int) {
+    // Card 0 is the random pick, the wallpapers follow it. A screen index of -1 means every screen
+    function pick(index: int, screen: int) {
         if (index === 0) {
-            library.setRandomWallpaper();
-            close();
-        } else if (library.setWallpaper(library.images[index - 1].path)) {
-            close();
+            library.setRandomWallpaper()
+            close()
+            return
         }
+        const path = library.images[index - 1]?.path ?? ""
+        if (path === "")
+            return
+        if (screen < 0 ? library.setWallpaper(path) : library.setWallpaperOn(path, screen))
+            close()
     }
 
     function readCurrent() {
@@ -248,9 +277,53 @@ Item {
         }
 
         TapHandler {
-            onTapped: {
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            onTapped: (point, mouseButton) => {
                 card.GridView.view.currentIndex = card.index;
-                wallpapers.pick(card.index);
+                if (mouseButton === Qt.LeftButton || library.screenCount() < 2)
+                    wallpapers.pick(card.index, -1);
+                else
+                    screenMenu.openFor(card.index, wallpapers.theme);
+            }
+        }
+
+        Menu {
+            id: screenMenu
+
+            property int cardIndex: -1
+
+            function openFor(index: int, theme: Theme) {
+                screenMenu.cardIndex = index
+                background.color = theme.menu.background
+                background.border.color = theme.menu.border
+                popup()
+            }
+
+            width: 180
+            // An in-window popup: a native menu window would take focus, closing the panel
+            popupType: Popup.Item
+
+            background: Rectangle {
+                id: background
+
+                radius: wallpapers.theme.menu.radius
+            }
+
+            MenuItem {
+                text: qsTr("Set on all screens")
+                font: wallpapers.theme.menu.font
+                onTriggered: wallpapers.pick(screenMenu.cardIndex, -1)
+            }
+
+            Repeater {
+                model: library.screenCount()
+
+                delegate: MenuItem {
+                    required property int index
+                    text: qsTr("Set on screen %1").arg(index + 1)
+                    font: wallpapers.theme.menu.font
+                    onTriggered: wallpapers.pick(screenMenu.cardIndex, index)
+                }
             }
         }
     }
@@ -313,6 +386,16 @@ Item {
         onActiveChanged: {
             if (!active && visible)
                 wallpapers.close();
+        }
+
+        // While the cursor is on the panel it stays; leaving it closes, as leaving the strip does
+        HoverHandler {
+            onHoveredChanged: {
+                if (hovered)
+                    closeGuard.stop();
+                else if (panel.visible)
+                    closeGuard.restart();
+            }
         }
         onAfterAnimating: {
             if (framesUntilHidden === 0)
@@ -426,7 +509,7 @@ Item {
 
                 Keys.onPressed: event => {
                     if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
-                        wallpapers.pick(currentIndex);
+                        wallpapers.pick(currentIndex, -1);
                     else if (event.key === Qt.Key_Escape)
                         wallpapers.close();
                     else

@@ -72,6 +72,31 @@ Item {
         return `${unit === 0 ? Math.floor(value) : value.toFixed(1)} ${units[unit]}`
     }
 
+    // Takes no room on the bar; the hotkey grows the shared popout out of the right bar
+    property string hotkey: "alt+t"
+    // var, not BarBase: the layout's popout panel lives on the Bar subclass
+    property var layoutBar: bar
+
+    // Thin centre strip: hovering it opens the shared popout, which auto-closes when
+    // the cursor leaves both strip and panel (Popout.qml's close timer)
+    implicitWidth: 4
+    implicitHeight: 56
+
+    function toggle() {
+        const panel = layoutBar?.popout
+        if (!panel)
+            return
+        if (panel.widget === traffic && panel.visible)
+            panel.close()
+        else
+            panel.open(traffic)
+    }
+
+    Hotkey {
+        keys: traffic.hotkey
+        onActivated: traffic.toggle()
+    }
+
     property Component popout: Component {
         ColumnLayout {
             spacing: 6
@@ -145,8 +170,6 @@ Item {
         }
     }
 
-    implicitWidth: column.implicitWidth
-    implicitHeight: column.implicitHeight + 4
 
     NetworkTrafficMonitor {
         id: monitor
@@ -155,7 +178,8 @@ Item {
         updateInterval: traffic.updateInterval
     }
 
-    Column {
+    // Bar visuals are hidden: the widget is only a hover strip for the shared popout
+    Column { visible: false
         id: column
 
         anchors.centerIn: parent

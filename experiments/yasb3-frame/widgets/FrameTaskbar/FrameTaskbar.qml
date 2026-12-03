@@ -160,6 +160,10 @@ Item {
     readonly property string mimeType: "application/x-yasb-taskbar-button"
     // The button being dragged to a new place, by key; the buttons follow the pointer until it is dropped
     property string draggedKey: ""
+    // The running app whose live cards are shown in the shared frame popout.
+    property Item previewHoveredButton: null
+    property Item previewPendingButton: null
+    property Item previewButton: null
 
     // The buttons' keys in their place on the bar, and each button's length along it once its own animations end.
     // Every button is placed from these rather than from the others' current sizes, so a button that grows or
@@ -350,7 +354,51 @@ Item {
         sync()
         ready = true
     }
-    Component.onDestruction: previewPopup.dismiss()
+    Component.onDestruction: dismissPreview()
+
+    function hoverPreview(button: Item, entered: bool) {
+        if (!settings.preview || draggedKey !== "" || menu !== null || !button.running) {
+            if (entered)
+                dismissPreview()
+            return
+        }
+        if (!entered) {
+            if (previewHoveredButton === button)
+                previewHoveredButton = null
+            if (previewPendingButton === button) {
+                previewPendingButton = null
+                previewTimer.stop()
+            }
+            return
+        }
+        previewHoveredButton = button
+        previewPendingButton = button
+        if (previewButton)
+            showPreview()
+        else
+            previewTimer.restart()
+    }
+
+    function showPreview() {
+        if (previewPendingButton && previewPendingButton === previewHoveredButton
+                && previewPendingButton.running)
+            previewButton = previewPendingButton
+    }
+
+    function dismissPreview() {
+        previewTimer.stop()
+        previewPendingButton = null
+        previewButton = null
+        if (settings.peek && apps.peekAvailable)
+            apps.peek(0, [])
+    }
+
+    Timer {
+        id: previewTimer
+
+        interval: taskbar.settings.previewDelay
+        onTriggered: taskbar.showPreview()
+    }
 
     // A hidden widget takes no room on the bar, as its slot keeps the size it asks for
     readonly property bool shown: !settings.hideWhenEmpty || buttons.length > 0
@@ -627,38 +675,26 @@ Item {
         }
     }
 
-    TaskbarPreview {
-        id: previewPopup
-
-        host: taskbar
-        backend: apps
-        buttonsByKey: taskbar.buttonsByKey
-        syncModel: taskbar.syncModel
-        allowed: taskbar.settings.preview && taskbar.draggedKey === "" && taskbar.menu === null
-        peek: taskbar.settings.peek
-        previewDelay: taskbar.settings.previewDelay
-        previewWidth: taskbar.settings.previewWidth
-        animation: taskbar.settings.animation
-        animationDuration: taskbar.settings.animationDuration
-        edge: taskbar.edge
-        vertical: taskbar.vertical
-        hoveredRunning: (previewPopup.hovered as AppButton)?.running ?? false
-        pendingRunning: (previewPopup.previewPending as AppButton)?.running ?? false
-        pendingKey: (previewPopup.previewPending as AppButton)?.key ?? ""
-        tint: taskbar.settings.previewColor
-        textColor: taskbar.settings.previewTextColor
-        secondaryTextColor: taskbar.settings.previewSecondaryTextColor
-        hoverColor: taskbar.settings.previewHoverColor
-        pressedColor: taskbar.settings.previewPressedColor
-        radius: taskbar.settings.previewRadius
-        titleFont: taskbar.settings.previewFont
-        iconFont: taskbar.settings.previewIconFont
-        closeIcon: taskbar.settings.previewIcons.close
-        closeColor: taskbar.settings.previewCloseColor
-        closeTextColor: taskbar.settings.previewCloseTextColor
-        attentionColor: taskbar.settings.attentionColor
-        openDuration: taskbar.settings.previewOpenDuration
-        closeDuration: taskbar.settings.previewCloseDuration
+    property Component popout: Component {
+        TaskbarPopout {
+            backend: apps
+            barWindow: taskbar.bar.Window.window
+            button: taskbar.previewButton
+            peek: taskbar.settings.peek
+            previewWidth: taskbar.settings.previewWidth
+            tint: taskbar.settings.previewColor
+            textColor: taskbar.settings.previewTextColor
+            secondaryTextColor: taskbar.settings.previewSecondaryTextColor
+            hoverColor: taskbar.settings.previewHoverColor
+            pressedColor: taskbar.settings.previewPressedColor
+            radius: taskbar.settings.previewRadius
+            titleFont: taskbar.settings.previewFont
+            iconFont: taskbar.settings.previewIconFont
+            closeIcon: taskbar.settings.previewIcons.close
+            closeColor: taskbar.settings.previewCloseColor
+            closeTextColor: taskbar.settings.previewCloseTextColor
+            attentionColor: taskbar.settings.attentionColor
+        }
     }
 
     // Takes this taskbar's own buttons to new places, and brings a window to the front while a file is held over its
@@ -857,7 +893,7 @@ Item {
                 Drag.imageSourceSize: Qt.size(taskbar.settings.iconSize, taskbar.settings.iconSize)
                 Drag.hotSpot: Qt.point(taskbar.settings.iconSize / 2, taskbar.settings.iconSize / 2)
                 Drag.onDragStarted: {
-                    previewPopup.dismiss()
+                    taskbar.dismissPreview()
                     taskbar.draggedKey = button.key
                 }
                 Drag.onDragFinished: taskbar.endDrag()
@@ -987,7 +1023,7 @@ Item {
                 HoverHandler {
                     id: hover
 
-                    onHoveredChanged: previewPopup.hoverButton(button, hovered)
+                    onHoveredChanged: taskbar.hoverPreview(button, hovered)
                 }
 
                 TapHandler {
@@ -995,7 +1031,7 @@ Item {
 
                     acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
                     onTapped: (point, mouseButton) => {
-                        previewPopup.pressButton(button)
+                        taskbar.dismissPreview()
                         if (mouseButton === Qt.LeftButton)
                             button.click()
                         else if (mouseButton === Qt.RightButton)
