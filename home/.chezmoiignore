@@ -5,8 +5,11 @@ session.json
 .plugins.lock
 **/*.tmp
 AppData/Roaming/herdr/*.log
+.config/yasb/yasb.log*
+.config/yasb/themes/matugen/**
 
 # Secrets - never re-add
 **/auth.json
 **/credentials.json
 **/.credentials.json
+.config/yasb/github.token

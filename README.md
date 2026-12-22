@@ -15,7 +15,7 @@ nothing in this README ever ends up in your home directory.
 | Prompt | `~/.config/oh-my-posh/theme.omp.json` |
 | Git TUI | `~/.config/lazygit/config.yml`, `lg` alias in the shell profile |
 | Window manager | `~/komorebi.json`, `~/komorebi.bar.json`, `~/applications.json`, `~/.config/whkdrc` |
-| Bar | `~/.config/yasb/config.yaml`, `~/.config/yasb/styles.css` |
+| Bar | `~/.config/yasb/config.yaml`, `~/.config/yasb/widgets/FrameGitHub/` (overlay on `yasbelestia`) |
 | Wallpapers | `~/Pictures/Wallpapers/**` (Git LFS) |
 | herdr plugin | `~/AppData/Roaming/herdr/plugins/toys-startup` |
 
@@ -53,7 +53,9 @@ These are deliberately **not** auto-installed. Install them once yourself:
 | Tool | Install | Notes |
 | --- | --- | --- |
 | komorebi / whkd | `winget install LGUG2Z.komorebi LGUG2Z.whkd` | window manager + hotkeys |
-| YASB | `winget install AmN.yasb` | status bar; restarted by the `apply.post` hook via `~/.config/restart-yasb.ps1` |
+| YASB 3.0 Dev | Pre-release MSI from [amnweb/yasb releases](https://github.com/amnweb/yasb/releases) | **YASB 3.0 dev** (QML rewrite — not stable v2 `winget install AmN.yasb`); restarted by the `apply.post` hook via `~/.config/restart-yasb.ps1` |
+| yasbelestia + matugen | `cargo install matugen --locked` then `yasbc addons install ashbornxs.yasbelestia` | full-frame YASB 3 shell + dynamic wallpaper theming; after `yasbc addons update ashbornxs.yasbelestia`, run `chezmoi apply` to restore `config.yaml` and `FrameGitHub` |
+| PawnIO *(optional)* | `winget install namazso.PawnIO` + `& "$env:USERPROFILE\.config\yasb\widgets\FrameDashboard\sensors.ps1" -Install` | full CPU/GPU/disk hardware sensors in the `yasbelestia` dashboard |
 | Oh My Posh | `winget install JanDeDobbeleer.OhMyPosh` | prompt engine |
 | Editors / agents | e.g. Neovim, VS Code, Cursor, Zed, Warp, Claude Code, Codex, Grok, OpenCode | add any via winget |
 | PostgreSQL | `winget install PostgreSQL.PostgreSQL.16` | as needed |
